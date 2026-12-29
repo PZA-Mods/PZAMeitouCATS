@@ -46,6 +46,7 @@ public static class CalledSwings
     [ThreadStatic] static bool s_wantHigh, s_filtering;
 
     static MethodInfo? s_startAttack, s_chooseAttack, s_hasInitiative, s_hasSlot;
+    static string? s_harmonyId;
 
     /// <summary>Patches what this Meitou has; each rule stands alone. Returns the lines for the log.</summary>
     public static List<string> Install(Harmony harmony)
@@ -59,9 +60,11 @@ public static class CalledSwings
 
         if (s_startAttack is not null && s_chooseAttack is not null && Has(s_startAttack, "i", "s") && Has(s_chooseAttack, "all", "q", "roll", "maxReach"))
         {
+            s_harmonyId = harmony.Id;
             harmony.Patch(s_startAttack, prefix: new HarmonyMethod(typeof(CalledSwings), nameof(StartAttackPrefix)),
                 postfix: new HarmonyMethod(typeof(CalledSwings), nameof(StartAttackPostfix)));
-            harmony.Patch(s_chooseAttack, prefix: new HarmonyMethod(typeof(CalledSwings), nameof(ChooseAttackPrefix)));
+            var post = new HarmonyMethod(typeof(CalledSwings), nameof(ChooseAttackPostfix)) { priority = Priority.Last };
+            harmony.Patch(s_chooseAttack, postfix: post);
             lines.Add("high swings for called heads and arms (StartAttack + TechniqueChooser.ChooseAttack)");
         }
         else lines.Add("high swings unavailable: this Meitou lacks StartAttack(i, s) / ChooseAttack(all, q, roll, maxReach)");
@@ -115,24 +118,25 @@ public static class CalledSwings
 
     static void StartAttackPostfix() => s_wantHigh = false;
 
-    static bool ChooseAttackPrefix(IReadOnlyList<CombatTechnique> all, ref AttackQuery q, float roll, ref float maxReach, ref int __result)
+    static void ChooseAttackPostfix(IReadOnlyList<CombatTechnique> all, ref AttackQuery q, float roll, ref float maxReach, ref int __result)
     {
-        if (!s_wantHigh || s_filtering || all is null) return true;
+        if (!s_wantHigh || s_filtering || all is null || __result < 0 || __result >= all.Count || !all[__result].LowStrike) return;
+        // If another combat mod postfixes ChooseAttack, never re-enter ChooseAttack with a shortened list (other mods index into the full table).
+        if (s_chooseAttack is not null && Harmony.GetPatchInfo(s_chooseAttack)?.Postfixes.Any(p => p.owner != s_harmonyId) == true) return;
         try
         {
             s_filtering = true;
             var low = new bool[all.Count];
             for (int k = 0; k < all.Count; k++) low[k] = all[k].LowStrike;
-            if (SwingRules.HighOnly(low) is not { } keep) return true;
+            if (SwingRules.HighOnly(low) is not { } keep) return;
             var high = keep.Select(k => all[k]).ToList();
             int pick = TechniqueChooser.ChooseAttack(high, in q, roll, out float reach);
-            if (pick < 0) { Counters.Add("swing.high_none_fits"); return true; }   // no high swing fits here: the game's own pick stands
+            if (pick < 0 || pick >= keep.Length) { Counters.Add("swing.high_none_fits"); return; }
             __result = keep[pick];
             maxReach = reach;
             Counters.Add("swing.high");
-            return false;
         }
-        catch (Exception) { Counters.Add("error.swing_high"); return true; }
+        catch (Exception) { Counters.Add("error.swing_high"); }
         finally { s_filtering = false; }
     }
 

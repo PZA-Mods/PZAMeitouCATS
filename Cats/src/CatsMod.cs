@@ -120,10 +120,12 @@ public sealed class CatsMod : IMod
     public static bool Patch(Harmony harmony)
     {
         var choose = AccessTools.Method(typeof(MedicalState), "ChoosePart");
-        var apply = AccessTools.Method(typeof(CombatSystem), "Apply", [typeof(World), typeof(Effect).MakeByRefType()]);
+        // Prefer ApplyBlow so extra / off-hand / redirected blows dispatched directly to ApplyBlow are also marked (falls back to Apply).
+        var apply = AccessTools.Method(typeof(CombatSystem), "ApplyBlow", [typeof(World), typeof(Effect).MakeByRefType()])
+                 ?? AccessTools.Method(typeof(CombatSystem), "Apply", [typeof(World), typeof(Effect).MakeByRefType()]);
         if (choose is null || apply is null)
         {
-            Log.Line("called shots unavailable: the game lacks " + (choose is null ? "MedicalState.ChoosePart" : "CombatSystem.Apply(World, in Effect)"));
+            Log.Line("called shots unavailable: the game lacks " + (choose is null ? "MedicalState.ChoosePart" : "CombatSystem.ApplyBlow / Apply(World, in Effect)"));
             return false;
         }
         var done = new List<MethodBase>();
