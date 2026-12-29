@@ -36,7 +36,7 @@ public sealed class CatsSystem : ICombatHitObserver
         if (world.Characters.TryResolveNext(id, out int self) && ManualCombatLink.HandFought(world, self)) { Counters.Add("stay.manual"); return; }
         var (at, count) = _nudges.TryGetValue(key, out var n) && ReferenceEquals(n.Q, q) ? (n.At, n.Count) : (long.MinValue, 0);   // a new plan starts afresh
         if (count >= NudgeCap || world.Tick - at < NudgeTicks) return;
-        world.Defer(new AttackOrder([id], target) { Tick = world.Tick + 1, Picked = true });
+        world.Defer(new AttackOrder([id], target) { Tick = world.Tick + 1, Picked = true, Unprovoked = CatsNet.IsUnprovoked(world, id, target) });
         _nudges[key] = (q, world.Tick, count + 1);
         Counters.Add("stay.nudge");
         if (count == 0) Log.Line($"stay on target: {Name(world, id)} turned to someone else with {q.Left + (q.Open is null ? 0 : 1)} call(s) left: back on the called target");

@@ -362,7 +362,8 @@ public static partial class Overlay
         var table = world.Characters;
         var list = new List<(CharacterId Id, float D)>();
         if (!table.TryResolveNext(attacker, out int a)) return [];
-        float range = OverlayCore.PickRangeUnits(PickTime.Settings.MeleePickRange);
+        bool ranged = table.Cold(a)?.Fighter?.Crossbow is not null;
+        float range = ranged ? Math.Clamp(PickTime.Settings.AimRange, 10, 150) * 10 : OverlayCore.PickRangeUnits(PickTime.Settings.MeleePickRange);
         CharacterId fighting = Fighting(world, attacker) ?? CharacterId.None;
         var prev = table.Previous;
         var from = prev[a].Position;

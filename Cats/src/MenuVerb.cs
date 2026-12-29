@@ -15,6 +15,7 @@ public static class MenuVerb
 {
     public const string Caption = "Called Strike";
     public const string After = "Attack Target";
+    public const string AfterUnprovoked = "Attack Unprovoked";
 
     static PropertyInfo? s_id;
 
@@ -30,18 +31,18 @@ public static class MenuVerb
             return false;
         }
         harmony.Patch(m, postfix: new HarmonyMethod(typeof(MenuVerb), nameof(VerbsPostfix)));
-        Log.Line("menu: Called Strike after Attack Target on a hostile character in reach");
+        Log.Line("menu: Called Strike after Attack Target / Attack Unprovoked on a character in reach");
         return true;
     }
 
-    /// <summary>Where the line goes: right after <see cref="After"/>; -1 when there is no such line or the list already has ours (pure).</summary>
+    /// <summary>Where the line goes: right after <see cref="After"/> or <see cref="AfterUnprovoked"/>; -1 when neither is present or the list already has ours (pure).</summary>
     public static int InsertAt(IReadOnlyList<string> captions)
     {
         int at = -1;
         for (int i = 0; i < captions.Count; i++)
         {
             if (captions[i] == Caption) return -1;
-            if (captions[i] == After && at < 0) at = i + 1;
+            if ((captions[i] == After || captions[i] == AfterUnprovoked) && at < 0) at = i + 1;
         }
         return at;
     }

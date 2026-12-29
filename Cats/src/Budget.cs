@@ -3,7 +3,7 @@
 // (exact fight model, nine goals, 3,246 of 34,560 formulas pass; solution-2026-11-20.txt), then tuned with the user: no hard cap, heads by
 // choice, gear counts, a lucky strike at every skill, the same rules on limbs (tools/balance/limbs.py).
 //   Focus      pool 65 + 50 x (s/100)^0.8; refill 6 + 10 x s/100 a game second while fighting, full after 20 game s out of a fight
-//              (s = the average of Dexterity, Melee Attack and the weapon's own skill)
+//              (s = the average of Perception, Dexterity, Melee Attack and the weapon's own skill)
 //   Cost       base by weapon (20 light / fists, 25 hackers / blunt, 30 heavy / polearms, -1 per 10 Strength above 50 for the heavy ones)
 //              x part (head 1.5, arms 1.2, else 1) x (1 + Guard k x stacks), k = 0.20 - 0.10 x weapon skill / 100
 //   Guard      each call on the same target's same part adds a stack; stacks keep 90% a game second

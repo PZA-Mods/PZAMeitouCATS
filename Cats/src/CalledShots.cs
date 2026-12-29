@@ -302,11 +302,14 @@ public static class CalledShots
         var wclass = Budget.Weapon.Light;
         if (ac is { Stats: { } ast, Fighter: { } af })
         {
-            weaponSkill = ast[af.WeaponSkill] * ast.Scale;
-            s = (ast[StatsEnumerated.Dexterity] + ast[StatsEnumerated.MeleeAttack] + ast[af.WeaponSkill]) * ast.Scale / 3;
+            bool ranged = af.Crossbow is not null;
+            var wskill = ranged ? StatsEnumerated.Crossbows : af.WeaponSkill;
+            var askill = ranged ? StatsEnumerated.Crossbows : StatsEnumerated.MeleeAttack;
+            weaponSkill = ast[wskill] * ast.Scale;
+            s = (ast[StatsEnumerated.Perception] + ast[StatsEnumerated.Dexterity] + ast[askill] + ast[wskill]) * ast.Scale / 4;
             strength = ast[StatsEnumerated.Strength] * ast.Scale;
-            wclass = WeaponClass(af.WeaponSkill);
-            cutFactor = af.Unarmed ? Budget.CutFactor(null) : Budget.CutFactor(af.Weapon!.Stats.CutMultiplier);
+            wclass = ranged ? Budget.Weapon.Light : WeaponClass(af.WeaponSkill);
+            cutFactor = ranged || af.Unarmed ? Budget.CutFactor(null) : Budget.CutFactor(af.Weapon!.Stats.CutMultiplier);
         }
         ulong victimKey = Rng.Key(table.IdOf(d));
         o.S = s;
@@ -444,18 +447,29 @@ public static class CalledShots
         __state = s_contact;
         try
         {
-            if (AimCalls.Count == 0 || __args.Length < 3 || __args[0] is not World world || __args[1] is not { } p || __args[2] is not int v) return;
+            if ((AimCalls.Count == 0 && Queues.Count == 0) || __args.Length < 3 || __args[0] is not World world || __args[1] is not { } p || __args[2] is not int v) return;
             var table = world.Characters;
             if (v < 0 || v >= table.HighWater) return;
             var aid = new CharacterId((int)s_pShooter!.GetValue(p)!, (int)s_pShooterGen!.GetValue(p)!);
             if (!table.TryResolveNext(aid, out int a)) return;
             ulong ak = Rng.Key(aid), vk = Rng.Key(table.IdOf(v));
-            if (AimAt(ak, vk) is not { } aimed) return;
             int seq = (int)s_pId!.GetValue(p)!;
-            var q = new CatsCore.SwingQueue([aimed]);
-            var c = new Contact { Attacker = ak, Victim = vk, Seq = seq, Call = q.Blow(vk, seq), Queue = q };
-            if (c.Call is null) return;
-            var o = Work(world, a, v, ak, seq, aimed);
+            CatsCore.SwingQueue q;
+            string? call;
+            if (Queues.TryGetValue(ak, out var planned) && planned.Queue.Blow(vk, seq) is { } queuedCall)
+            {
+                q = planned.Queue;
+                call = queuedCall;
+            }
+            else if (AimAt(ak, vk) is { } aimed)
+            {
+                q = new CatsCore.SwingQueue([aimed]);
+                call = q.Blow(vk, seq);
+            }
+            else return;
+            if (call is null) return;
+            var c = new Contact { Attacker = ak, Victim = vk, Seq = seq, Call = call, Queue = q };
+            var o = Work(world, a, v, ak, seq, call);
             if (OddsBySwing.Count >= OddsCap) { OddsBySwing.Clear(); Counters.Add("odds.cap"); }
             OddsBySwing[(ak, seq)] = o;
             c.Odds = o;
@@ -470,7 +484,7 @@ public static class CalledShots
                 CameraLink.SwingOpened(ak, aid, table.IdOf(v), seq);
             }
             if (s_lines++ < LineCap)
-                Log.Line($"called round {seq} by {table.Cold(a)?.Name}: {aimed}; part on a hit {o.PartChance:P0} (precision {o.Q:P0}); roll: {(o.Takes ? "takes" : "misses")}; " +
+                Log.Line($"called round {seq} by {table.Cold(a)?.Name}: {call}; part on a hit {o.PartChance:P0} (precision {o.Q:P0}); roll: {(o.Takes ? "takes" : "misses")}; " +
                          $"Focus {o.FocusBefore:0} - {o.Cost:0}{(o.Short > 0 ? $" ({o.Short:0} short)" : "")}");
             s_contact = c;
         }

@@ -131,10 +131,21 @@ public static class CatsNet
             return;
         }
         // Picked: the player chose this target, so the fighter keeps it rather than turning on someone else (Meitou's own Attack Target does
-        // the same; the user's play 2026-11-21 lost 30 of 32 swings to other enemies). The idea came from Manual Combat's target lock.
-        world.Defer(new AttackOrder([o.Attacker], o.Target) { Tick = world.Tick + 1, Picked = true });
+        // the same; the user's play 2026-11-21 lost 30 of 32 swings to other enemies). Unprovoked when the target is neutral or allied.
+        bool unprovoked = IsUnprovoked(world, o.Attacker, o.Target);
+        world.Defer(new AttackOrder([o.Attacker], o.Target) { Tick = world.Tick + 1, Picked = true, Unprovoked = unprovoked });
         Counters.Add("overlay.order");
-        Log.Line($"plan: {o.Calls.Length} call(s) queued, attack order sent (target kept: picked)");
+        Log.Line($"plan: {o.Calls.Length} call(s) queued, attack order sent (target kept: picked{(unprovoked ? ", unprovoked" : "")})");
+    }
+
+    /// <summary>True when <paramref name="target"/> is not hostile to <paramref name="attacker"/>, so AttackOrder needs Unprovoked = true.</summary>
+    public static bool IsUnprovoked(World world, CharacterId attacker, CharacterId target)
+    {
+        var table = world.Characters;
+        if (!table.TryResolveNext(attacker, out int a) || !table.TryResolveNext(target, out int d)) return false;
+        if (table.Cold(a) is not { } ac || table.Cold(d) is not { } dc) return false;
+        var combat = world.Systems.OfType<CombatSystem>().FirstOrDefault();
+        return combat?.Relations is { } rel && !rel.IsHostile(ac.Faction, dc.Faction);
     }
 
     static void TakeAim(World world, CatsAim m)
