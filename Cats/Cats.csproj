@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    PZA's CATS (Combat Assisted Targeting System) for Meitou. Author: PZA. Licence: GPLv3 or later. Called shots: pick a body part, the hit
+    lands there. Built against the game's assemblies, never copied: the game loads them.
+    The same sources also build against an unpacked Meitou release (tests/fuzz, tools/check), so they are checked on the game builds players run.
+  -->
+
+  <PropertyGroup>
+    <AssemblyName>PZACats.Meitou</AssemblyName>
+    <RootNamespace>PZA.Cats.Meitou</RootNamespace>
+    <Authors>PZA</Authors>
+    <Product>PZA's CATS for Meitou</Product>
+    <Copyright>PZA, GPLv3 or later</Copyright>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="$(MeitouEngineDir)src/Meitou.Core/Meitou.Core.csproj" Private="false" />
+    <ProjectReference Include="$(MeitouEngineDir)src/Meitou.Data/Meitou.Data.csproj" Private="false" />
+    <ProjectReference Include="$(MeitouEngineDir)src/Meitou.Simulation/Meitou.Simulation.csproj" Private="false" />
+    <ProjectReference Include="$(MeitouEngineDir)src/Meitou.Game/Meitou.Game.csproj" Private="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- the multiplayer shim builds apart (tools/ship/net): it needs Meitou API 9 -->
+    <Compile Remove="net/**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="meitou.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
