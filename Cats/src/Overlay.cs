@@ -392,6 +392,10 @@ public static partial class Overlay
 
     static string NameOf(World world, CharacterId id) => world.Characters.TryResolveNext(id, out int i) && world.Characters.Cold(i) is { } c ? c.Name : "?";
 
+    internal static Vector2 MousePosition => s_mouse;
+    internal static int ScreenWidth => Width();
+    internal static int ScreenHeight => Height();
+
     static float Scale() => Math.Clamp(MathF.Round(Height() / 1080f * 4) / 4, 1, 3);
     static int Width() => s_player is not null && s_w?.GetValue(s_player) is int w && w > 0 ? w : 1920;
     static int Height() => s_player is not null && s_h?.GetValue(s_player) is int h && h > 0 ? h : 1080;
