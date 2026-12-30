@@ -18,9 +18,9 @@ public static class UiClick
     static bool s_bad;
 
     /// <summary>Plays <paramref name="name"/> through the game's interface sounds for <paramref name="player"/> (the PlayerInterface).</summary>
-    public static void Sound(object? player, string name)
+    public static void Sound(object? player, string name, bool force = false)
     {
-        if (PickTime.Settings.ClickSounds == "Off" || player is null || s_bad) return;
+        if (!force && PickTime.Settings.ClickSounds == "Off" || player is null || s_bad) return;
         try
         {
             if (!ReferenceEquals(s_piType, player.GetType()))

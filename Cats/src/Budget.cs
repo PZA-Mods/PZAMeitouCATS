@@ -65,6 +65,16 @@ public static class Budget
     public static float Precision(float attack, float defence, string part, float weaponSkill, float shortBy) =>
         Math.Max(PrecisionFloor, BodyPrecision(attack, defence) * PartFactor(part, weaponSkill) - Math.Min(OverdrawMax, OverdrawPerTen * Math.Max(0, Finite(shortBy)) / 10));
 
+    /// <summary>Ranged distance falloff multiplier on precision: 1.0 up to 50% of <paramref name="maxRange"/>, tapering linearly to 0.50 at max range and 0.25 at 150%+ range.</summary>
+    public static float RangeFactor(float distance, float maxRange)
+    {
+        if (!float.IsFinite(distance) || !float.IsFinite(maxRange) || maxRange <= 0) return 1f;
+        float ratio = Math.Max(0f, distance) / maxRange;
+        if (ratio <= 0.5f) return 1f;
+        if (ratio <= 1.0f) return 1f - (ratio - 0.5f);           // 1.0 -> 0.50
+        return Math.Max(0.25f, 0.50f - (ratio - 1.0f) * 0.50f);  // 0.50 -> 0.25
+    }
+
     public static float PartLuck(string part) => IsHead(part) ? 1f : IsArm(part) ? 1.5f : IsLeg(part) ? 1.25f : 0f;
 
     /// <summary>The weapon's luck factor from its cut multiplier (Meitou's WeaponStats.CutMultiplier, 1.32 = a Mk III-like reference);

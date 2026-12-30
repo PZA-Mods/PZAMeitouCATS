@@ -54,6 +54,11 @@ public sealed class CatsSettings
     [Setting("Wheel picks parts while aiming", Hint = "On: while you hold aim, the mouse wheel steps the lit body part (head, chest, stomach, arms, legs) without moving your aim.",
         Options = ["On", "Off"])]
     public string WheelPicks { get; set; } = "On";
+
+    /// <summary>Overlay visual theme: NarkOS Blue (default, old-world blue console), NarkOS Amber, NarkOS Green, or classic Kenshi.</summary>
+    [Setting("Overlay theme", Hint = "Visual style of the CATS targeting plaques and card: NarkOS Blue (default, old-world blue console), NarkOS Amber, NarkOS Green, or classic Kenshi.",
+        Options = ["NarkOS Blue", "NarkOS Amber", "NarkOS Green", "Kenshi"])]
+    public string Theme { get; set; } = "NarkOS Blue";
 }
 
 public static class PickTimeCore

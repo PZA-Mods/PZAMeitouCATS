@@ -265,10 +265,10 @@ public static partial class Overlay
     /// <summary>Where a body part of <paramref name="id"/> is (body proportions from its place and facing; NaN when it is not there).</summary>
     static Vector3 PartAt(CharacterId id, string part)
     {
-        if (RemoteMode) return RChar(id) is { } rc ? OverlayCore.Anchor(rc.Position, rc.Yaw, part) : new(float.NaN);
+        if (RemoteMode) return RChar(id) is { } rc ? BoneAnchors.PartAt(s_player, id, rc.Position, rc.Yaw, part) : new(float.NaN);
         if (WorldOf() is not { } world || !world.Characters.TryResolveNext(id, out int i)) return new(float.NaN);
         var hot = world.Characters.Previous[i];
-        return OverlayCore.Anchor(hot.Position, hot.Yaw, part);
+        return BoneAnchors.PartAt(s_player, id, hot.Position, hot.Yaw, part);
     }
 
     /// <summary>The frame's picture while aiming: the bracket on the lit part, the ribbon of parts with their odds, the plan's pips, the prompt.</summary>

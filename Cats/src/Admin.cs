@@ -104,12 +104,13 @@ public sealed class AdminList(Func<string> path)
 public static class Admin
 {
     public const string Key = "cats";
-    public const string Usage = "cats [help | status | on | off | reset [--yes] | reload | plans | clear | aim on [name [part]] | aim off | step <+1|-1> | next | commit | sticky <part|clear>]";
+    public const string Usage = "cats [help | status | sound [name] | on | off | reset [--yes] | reload | plans | clear | aim on [name [part]] | aim off | step <+1|-1> | next | commit | sticky <part|clear>]";
 
     public const string HelpText =
         "PZA's CATS console command (cats <subcommand>):\n" +
         "  help              this list (anyone)\n" +
         "  status            version, on/off, multiplayer, queued plans and picks, counters (anyone)\n" +
+        "  sound [name]      audition a Kenshi interface sound (no name: list suggestions) (anyone)\n" +
         "  on | off          called shots for this world, until the game restarts (admin); off drops every queued plan and pick\n" +
         "  reset [--yes]     forget every plan, Focus pool, Guard stack and pick of this world; without --yes it only says what (admin)\n" +
         "  reload            re-read pza-admins.txt; CATS's settings are Meitou's own (Settings > Mods), read live (admin)\n" +
@@ -203,6 +204,10 @@ public static class Admin
         switch (sub)
         {
             case "help": return HelpText;
+            case "sound":
+                if (rest.Count == 0)
+                    return "cats sound <name>: General_Click, Tab, Hover, Building_Confirm, Building_Undo, Building_Lock_Unlock, Building_Cant_Build_There, Tech_Open, Tech_Close, Stats_Open, Stats_Close, Blocks_Only, Taunt";
+                return Overlay.RequestPlaySound(rest[0]) ? $"cats sound: playing {rest[0]}" : "cats sound: overlay not available";
             // 0.9.0 aim to call: the player's own actions, as CatsApi v3 (for tests and players without PZA's WASD & Controller Support)
             case "aim" when rest.FirstOrDefault()?.ToLowerInvariant() == "on":
                 if (rest.Count >= 2)

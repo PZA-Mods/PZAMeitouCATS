@@ -238,6 +238,14 @@ public static partial class Overlay
     internal static bool IsOpen => !s_aiming && Picking.Open && !s_target.IsNone && !s_attacker.IsNone;   // the click overlay (0.9.0: not the aim mode)
 
     /// <summary>For CatsApi: Shift+N's own action and Close, run on the host thread at the next frame.</summary>
+    /// <summary>Console sound audition (`cats sound &lt;name&gt;`).</summary>
+    internal static bool RequestPlaySound(string name)
+    {
+        if (!Available || string.IsNullOrWhiteSpace(name)) return false;
+        Clicks.Enqueue(() => UiClick.Sound(s_player, name.Trim(), force: true));
+        return true;
+    }
+
     internal static void RequestHotKey() => Clicks.Enqueue(HotKey);
     internal static void RequestClose() => Clicks.Enqueue(() => { if (!IsOpen && !s_aiming) return; UiClick.Sound(s_player, UiClick.Close); Close(); });
 
@@ -362,8 +370,10 @@ public static partial class Overlay
         var table = world.Characters;
         var list = new List<(CharacterId Id, float D)>();
         if (!table.TryResolveNext(attacker, out int a)) return [];
-        bool ranged = table.Cold(a)?.Fighter?.Crossbow is not null;
-        float range = ranged ? Math.Clamp(PickTime.Settings.AimRange, 10, 150) * 10 : OverlayCore.PickRangeUnits(PickTime.Settings.MeleePickRange);
+        var cb = table.Cold(a)?.Fighter?.Crossbow;
+        float range = cb is not null
+            ? (cb.Stats.Range > 0 ? Math.Max(100f, cb.Stats.Range) : Math.Clamp(PickTime.Settings.AimRange, 10, 150) * 10)
+            : OverlayCore.PickRangeUnits(PickTime.Settings.MeleePickRange);
         CharacterId fighting = Fighting(world, attacker) ?? CharacterId.None;
         var prev = table.Previous;
         var from = prev[a].Position;
@@ -388,7 +398,7 @@ public static partial class Overlay
     }
 
     static Vector3 ChestOf(World world, CharacterId id) =>
-        world.Characters.TryResolveNext(id, out int i) ? OverlayCore.Anchor(world.Characters.Previous[i].Position, world.Characters.Previous[i].Yaw, "Chest") : new(float.NaN);
+        world.Characters.TryResolveNext(id, out int i) ? BoneAnchors.PartAt(s_player, id, world.Characters.Previous[i].Position, world.Characters.Previous[i].Yaw, "Chest") : new(float.NaN);
 
     static string NameOf(World world, CharacterId id) => world.Characters.TryResolveNext(id, out int i) && world.Characters.Cold(i) is { } c ? c.Name : "?";
 
@@ -446,9 +456,9 @@ public static partial class Overlay
     static Model Compose(string name, string faction, bool downed, float health, Vector3 position, float yaw, float focusMax, bool waiting)
     {
         var parts = CatsCore.Parts.Select(p => p.Name).ToArray();
-        var anchors = parts.Select(p => Project(OverlayCore.Anchor(position, yaw, p))).ToList();
+        var anchors = parts.Select(p => Project(BoneAnchors.PartAt(s_player, s_target, position, yaw, p))).ToList();
         float k = Scale();
-        var centre = Project(OverlayCore.Anchor(position, yaw, "Chest"));
+        var centre = Project(BoneAnchors.PartAt(s_player, s_target, position, yaw, "Chest"));
         // plaques beside the body (mock-up A, the user's pick 2026-11-20), joined to their part by a leader line
         var boxes = OverlayCore.Layout(anchors, centre?.X ?? Width() / 2f, OverlayUi.PlaqueW * k, OverlayUi.PlaqueH * k, OverlayUi.Lead * k, Width(), Height());
         var labels = new List<(string, string, int, OverlayCore.Box, Vector2, bool, int)>();
@@ -813,45 +823,85 @@ public sealed class OverlayUi : IUiExtension
 
     static readonly int HelpLines = HelpText.Split('\n').Length;
 
-    // the palette (mock-up A)
-    static readonly Vector4 Ink = new(0.914f, 0.882f, 0.812f, 1), Dim = new(0.663f, 0.624f, 0.541f, 1), Amber = new(0.878f, 0.643f, 0.227f, 1),
-        Edge = new(0.427f, 0.376f, 0.298f, 1), Panel = new(0.102f, 0.090f, 0.075f, 0.92f), SelBg = new(0.275f, 0.184f, 0.055f, 0.95f),
-        TitleBg = new(0.227f, 0.192f, 0.153f, 1), BarBg = new(0.173f, 0.149f, 0.125f, 1), Hp = new(0.604f, 0.247f, 0.165f, 1),
-        Fill = new(0.722f, 0.671f, 0.557f, 1), Short = new(0.816f, 0.396f, 0.290f, 1), Dark = new(0.118f, 0.078f, 0.024f, 1),
-        Rust = new(0.643f, 0.325f, 0.173f, 1), Key = new(0.231f, 0.200f, 0.161f, 1);
+    // Themes: classic Kenshi, NarkOS Amber (phosphor amber CRT), NarkOS Green (phosphor P31 green CRT).
+    readonly record struct Palette(Vector4 Ink, Vector4 Dim, Vector4 Accent, Vector4 Edge, Vector4 Panel, Vector4 SelBg,
+        Vector4 TitleBg, Vector4 BarBg, Vector4 Hp, Vector4 Fill, Vector4 Short, Vector4 Dark, Vector4 Action, Vector4 Key);
+
+    static readonly Palette KenshiPal = new(
+        Ink: new(0.914f, 0.882f, 0.812f, 1), Dim: new(0.663f, 0.624f, 0.541f, 1), Accent: new(0.878f, 0.643f, 0.227f, 1),
+        Edge: new(0.427f, 0.376f, 0.298f, 1), Panel: new(0.102f, 0.090f, 0.075f, 0.92f), SelBg: new(0.275f, 0.184f, 0.055f, 0.95f),
+        TitleBg: new(0.227f, 0.192f, 0.153f, 1), BarBg: new(0.173f, 0.149f, 0.125f, 1), Hp: new(0.604f, 0.247f, 0.165f, 1),
+        Fill: new(0.722f, 0.671f, 0.557f, 1), Short: new(0.816f, 0.396f, 0.290f, 1), Dark: new(0.118f, 0.078f, 0.024f, 1),
+        Action: new(0.643f, 0.325f, 0.173f, 1), Key: new(0.231f, 0.200f, 0.161f, 1));
+
+    static readonly Palette NarkBluePal = new(
+        Ink: new(0.90f, 0.93f, 1.00f, 1), Dim: new(0.64f, 0.72f, 0.95f, 1), Accent: new(0.35f, 1.00f, 0.45f, 1),
+        Edge: new(0.52f, 0.64f, 0.98f, 0.95f), Panel: new(0.13f, 0.17f, 0.78f, 0.93f), SelBg: new(0.19f, 0.27f, 0.92f, 0.96f),
+        TitleBg: new(0.08f, 0.11f, 0.56f, 0.98f), BarBg: new(0.06f, 0.08f, 0.42f, 1), Hp: new(0.92f, 0.34f, 0.24f, 1),
+        Fill: new(0.70f, 0.80f, 1.00f, 1), Short: new(0.96f, 0.38f, 0.28f, 1), Dark: new(0.05f, 0.07f, 0.36f, 1),
+        Action: new(0.16f, 0.62f, 0.28f, 1), Key: new(0.09f, 0.13f, 0.58f, 1));
+
+    static readonly Palette NarkAmberPal = new(
+        Ink: new(0.99f, 0.86f, 0.52f, 1), Dim: new(0.68f, 0.50f, 0.20f, 1), Accent: new(0.96f, 0.67f, 0.16f, 1),
+        Edge: new(0.56f, 0.38f, 0.11f, 0.95f), Panel: new(0.055f, 0.045f, 0.028f, 0.94f), SelBg: new(0.22f, 0.14f, 0.03f, 0.96f),
+        TitleBg: new(0.13f, 0.09f, 0.03f, 0.98f), BarBg: new(0.12f, 0.09f, 0.04f, 1), Hp: new(0.85f, 0.32f, 0.14f, 1),
+        Fill: new(0.84f, 0.60f, 0.18f, 1), Short: new(0.92f, 0.35f, 0.20f, 1), Dark: new(0.06f, 0.04f, 0.01f, 1),
+        Action: new(0.76f, 0.44f, 0.08f, 1), Key: new(0.14f, 0.10f, 0.04f, 1));
+
+    static readonly Palette NarkGreenPal = new(
+        Ink: new(0.62f, 0.99f, 0.68f, 1), Dim: new(0.26f, 0.62f, 0.34f, 1), Accent: new(0.22f, 0.96f, 0.40f, 1),
+        Edge: new(0.14f, 0.50f, 0.22f, 0.95f), Panel: new(0.024f, 0.055f, 0.032f, 0.94f), SelBg: new(0.06f, 0.20f, 0.09f, 0.96f),
+        TitleBg: new(0.04f, 0.13f, 0.06f, 0.98f), BarBg: new(0.05f, 0.11f, 0.06f, 1), Hp: new(0.82f, 0.34f, 0.18f, 1),
+        Fill: new(0.24f, 0.80f, 0.36f, 1), Short: new(0.92f, 0.36f, 0.22f, 1), Dark: new(0.02f, 0.05f, 0.02f, 1),
+        Action: new(0.14f, 0.56f, 0.24f, 1), Key: new(0.05f, 0.14f, 0.07f, 1));
 
     readonly Dictionary<string, string> _s = [];
+    string _tp = "nb_";
     string _part = "", _play = "", _undo = "", _next = "", _close = "", _help = "";
 
     static Vector4 A(Vector4 c, float a) => new(c.X, c.Y, c.Z, a);
     static Vector4 Lift(Vector4 c, float by) => new(Math.Min(1, c.X + by), Math.Min(1, c.Y + by), Math.Min(1, c.Z + by), c.W);
 
+    static string ThemePrefix() => PickTime.Settings.Theme switch
+    {
+        "Kenshi" => "k_",
+        "NarkOS Amber" => "na_",
+        "NarkOS Green" => "ng_",
+        _ => "nb_",
+    };
+
+    static bool IsNarkOsTheme() => PickTime.Settings.Theme != "Kenshi";
+
     public void Register(UiRegistration r)
     {
-        void S(string name, UiStyle style) => _s[name] = r.RegisterStyle(name, style);
-        // fills (no text)
-        foreach (var (name, c) in new[] { ("edge", Edge), ("edgeSel", Amber), ("panel", Panel), ("title", TitleBg), ("barbg", BarBg), ("hp", Hp),
-                     ("fill", Fill), ("cost", Amber), ("short", Short), ("line", A(Ink, 0.75f)), ("lineSel", Amber), ("dot", Ink), ("dotSel", Amber),
-                     ("slotEdge", A(Edge, 0.8f)), ("slotIn", A(Panel, 0.6f)), ("slotInFull", SelBg) })
-            S(name, new UiStyle { Background = c });
-        // the plaques are buttons (the whole plaque takes the click); their text is in labels on top
-        S("plaque", new UiStyle { Background = Panel, Hover = Lift(Panel, 0.07f) });
-        S("plaqueSel", new UiStyle { Background = SelBg, Hover = Lift(SelBg, 0.06f) });
-        var pad = new UiInsets(10, 0, 8, 0);
-        S("pname", new UiStyle { Text = Ink, TextPadding = pad, TextScale = 0.92f });
-        S("pct", new UiStyle { Text = Amber, TextAlign = "Right VCenter", TextPadding = new UiInsets(0, 0, 8, 0), TextScale = 1.22f });
-        S("pctQ", new UiStyle { Text = Amber, TextAlign = "Right VCenter", TextPadding = new UiInsets(0, 0, 36, 0), TextScale = 1.22f });
-        S("badge", new UiStyle { Background = Amber, Text = Dark, TextAlign = "Center", TextScale = 0.8f });
-        // the card
-        S("ttl", new UiStyle { Text = Ink, TextPadding = new UiInsets(12, 0, 12, 0), TextScale = 1.02f });
-        S("fac", new UiStyle { Text = Dim, TextAlign = "Right VCenter", TextPadding = new UiInsets(12, 0, 12, 0), TextScale = 0.8f });
-        S("lbl", new UiStyle { Text = Dim, TextPadding = new UiInsets(12, 0, 0, 0), TextScale = 0.86f });
-        S("val", new UiStyle { Text = Ink, TextAlign = "Right VCenter", TextPadding = new UiInsets(0, 0, 12, 0), TextScale = 0.9f });
-        S("small", new UiStyle { Text = Dim, TextPadding = new UiInsets(12, 0, 12, 0), TextScale = 0.8f });
-        S("slotTxt", new UiStyle { Text = A(Dim, 0.6f), TextAlign = "Center", TextScale = 0.78f });
-        S("slotTxtFull", new UiStyle { Text = Ink, TextAlign = "Center", TextScale = 0.78f });
-        S("play", new UiStyle { Background = Rust, Hover = Lift(Rust, 0.08f), Text = Ink, TextAlign = "Center", TextScale = 0.9f });
-        S("key", new UiStyle { Background = Key, Hover = Lift(Key, 0.08f), Text = Ink, TextAlign = "Center", TextScale = 0.86f });
+        void RegTheme(string p, Palette pal)
+        {
+            void S(string name, UiStyle style) => _s[p + name] = r.RegisterStyle(p + name, style);
+            foreach (var (name, c) in new[] { ("edge", pal.Edge), ("edgeSel", pal.Accent), ("panel", pal.Panel), ("title", pal.TitleBg), ("barbg", pal.BarBg), ("hp", pal.Hp),
+                         ("fill", pal.Fill), ("cost", pal.Accent), ("short", pal.Short), ("line", A(pal.Ink, 0.72f)), ("lineSel", pal.Accent), ("dot", pal.Ink), ("dotSel", pal.Accent),
+                         ("slotEdge", A(pal.Edge, 0.85f)), ("slotIn", A(pal.Panel, 0.65f)), ("slotInFull", pal.SelBg) })
+                S(name, new UiStyle { Background = c });
+            S("plaque", new UiStyle { Background = pal.Panel, Hover = Lift(pal.Panel, 0.07f) });
+            S("plaqueSel", new UiStyle { Background = pal.SelBg, Hover = Lift(pal.SelBg, 0.06f) });
+            var pad = new UiInsets(10, 0, 8, 0);
+            S("pname", new UiStyle { Text = pal.Ink, TextPadding = pad, TextScale = 0.92f });
+            S("pct", new UiStyle { Text = pal.Accent, TextAlign = "Right VCenter", TextPadding = new UiInsets(0, 0, 8, 0), TextScale = 1.22f });
+            S("pctQ", new UiStyle { Text = pal.Accent, TextAlign = "Right VCenter", TextPadding = new UiInsets(0, 0, 36, 0), TextScale = 1.22f });
+            S("badge", new UiStyle { Background = pal.Accent, Text = pal.Dark, TextAlign = "Center", TextScale = 0.8f });
+            S("ttl", new UiStyle { Text = pal.Ink, TextPadding = new UiInsets(12, 0, 12, 0), TextScale = 1.02f });
+            S("fac", new UiStyle { Text = pal.Dim, TextAlign = "Right VCenter", TextPadding = new UiInsets(12, 0, 12, 0), TextScale = 0.8f });
+            S("lbl", new UiStyle { Text = pal.Dim, TextPadding = new UiInsets(12, 0, 0, 0), TextScale = 0.86f });
+            S("val", new UiStyle { Text = pal.Ink, TextAlign = "Right VCenter", TextPadding = new UiInsets(0, 0, 12, 0), TextScale = 0.9f });
+            S("small", new UiStyle { Text = pal.Dim, TextPadding = new UiInsets(12, 0, 12, 0), TextScale = 0.8f });
+            S("slotTxt", new UiStyle { Text = A(pal.Dim, 0.6f), TextAlign = "Center", TextScale = 0.78f });
+            S("slotTxtFull", new UiStyle { Text = pal.Ink, TextAlign = "Center", TextScale = 0.78f });
+            S("play", new UiStyle { Background = pal.Action, Hover = Lift(pal.Action, 0.08f), Text = pal.Ink, TextAlign = "Center", TextScale = 0.9f });
+            S("key", new UiStyle { Background = pal.Key, Hover = Lift(pal.Key, 0.08f), Text = pal.Ink, TextAlign = "Center", TextScale = 0.86f });
+        }
+        RegTheme("k_", KenshiPal);
+        RegTheme("nb_", NarkBluePal);
+        RegTheme("na_", NarkAmberPal);
+        RegTheme("ng_", NarkGreenPal);
         _part = r.RegisterAction("part", c => Overlay.ClickPart(c.Argument));
         _play = r.RegisterAction("play", _ => Overlay.ClickPlay());
         _undo = r.RegisterAction("undo", _ => Overlay.ClickUndo());
@@ -868,7 +918,7 @@ public sealed class OverlayUi : IUiExtension
     {
         var node = new UiNode($"{Id}.{_n++}", kind)
         {
-            Style = _s[style], Text = text, Action = action, Argument = arg, Pickable = pick || action.Length > 0,
+            Style = _s[_tp + style], Text = text, Action = action, Argument = arg, Pickable = pick || action.Length > 0,
             Placement = new UiPlacement(MathF.Round(Math.Max(1, w)), MathF.Round(Math.Max(1, h)), MathF.Round(x), MathF.Round(y)),
         };
         parent.Children.Add(node);
@@ -878,6 +928,7 @@ public sealed class OverlayUi : IUiExtension
     UiNode Build(UiFrameContext c)
     {
         _n = 0;
+        _tp = ThemePrefix();
         var root = new UiNode(Id + ".root") { Placement = UiPlacement.Fill, Pickable = false };
         if (Overlay.Shown is not { } m) return root;
         float k = Math.Clamp(MathF.Round(c.Viewport.Height / 1080f * 4) / 4, 1, 3);
@@ -900,9 +951,26 @@ public sealed class OverlayUi : IUiExtension
             Node(root, line, edgeX - (left ? t : 0), Math.Min(midY, l.Anchor.Y), t, MathF.Abs(midY - l.Anchor.Y) + t);
         float d = (l.Selected ? 10 : 7) * k;
         Node(root, l.Selected ? "dotSel" : "dot", l.Anchor.X - d / 2, l.Anchor.Y - d / 2, d, d);
-        // the plaque: a 1 px edge, the button inside, its name, its number, its queue badge
-        Node(root, l.Selected || l.Queued > 0 ? "edgeSel" : "edge", b.X - 1, b.Y - 1, b.W + 2, b.H + 2);   // in the plan: amber edge
+        // the plaque: a 1 px edge, the button inside, hit-chance bar, corner reticle on selected, name, number, queue badge
+        Node(root, l.Selected || l.Queued > 0 ? "edgeSel" : "edge", b.X - 1, b.Y - 1, b.W + 2, b.H + 2);
         Node(root, l.Selected ? "plaqueSel" : "plaque", b.X, b.Y, b.W, b.H, UiNodeKind.Button, action: _part, arg: l.Part);
+        if (IsNarkOsTheme())
+        {
+            // thin phosphor probability bar along the bottom edge of each plaque
+            float barX = b.X + 8 * k, barW = Math.Max(1, b.W - 16 * k), barH = Math.Max(2, 2.5f * k), barY = b.Y + b.H - barH - 3 * k;
+            Node(root, "barbg", barX, barY, barW, barH);
+            float fillW = barW * Math.Clamp(l.Percent / 100f, 0, 1);
+            if (fillW >= 1) Node(root, l.Selected || l.Queued > 0 ? "cost" : "fill", barX, barY, fillW, barH);
+            // tactical corner brackets on the selected plaque
+            if (l.Selected)
+            {
+                float m = 4 * k, len = 8 * k, bt = Math.Max(1.5f, 1.8f * k);
+                Node(root, "edgeSel", b.X - m, b.Y - m, len, bt); Node(root, "edgeSel", b.X - m, b.Y - m, bt, len);
+                Node(root, "edgeSel", b.X + b.W + m - len, b.Y - m, len, bt); Node(root, "edgeSel", b.X + b.W + m - bt, b.Y - m, bt, len);
+                Node(root, "edgeSel", b.X - m, b.Y + b.H + m - bt, len, bt); Node(root, "edgeSel", b.X - m, b.Y + b.H + m - len, bt, len);
+                Node(root, "edgeSel", b.X + b.W + m - len, b.Y + b.H + m - bt, len, bt); Node(root, "edgeSel", b.X + b.W + m - bt, b.Y + b.H + m - len, bt, len);
+            }
+        }
         Node(root, "pname", b.X, b.Y, b.W, b.H, UiNodeKind.Label, l.Name.ToUpperInvariant());
         Node(root, l.Queued > 0 ? "pctQ" : "pct", b.X, b.Y, b.W, b.H, UiNodeKind.Label, l.Percent + "%");
         if (l.Queued > 0) Node(root, "badge", b.X + b.W - 30 * k, b.Y + (b.H - 16 * k) / 2, 24 * k, 16 * k, UiNodeKind.Label, "x" + l.Queued);
@@ -920,7 +988,8 @@ public sealed class OverlayUi : IUiExtension
         // the title strip: name (and "down"), faction
         Node(card, "title", 0, 0, w, title);
         Node(card, "edge", 0, title, w, 1);
-        Node(card, "ttl", 0, 0, w, title, UiNodeKind.Label, (m.Name + (m.Down ? "  (down)" : "")).ToUpperInvariant());
+        string hdr = (IsNarkOsTheme() ? "CATS.EXE // " : "") + m.Name + (m.Down ? "  (down)" : "");
+        Node(card, "ttl", 0, 0, w, title, UiNodeKind.Label, hdr.ToUpperInvariant());
         if (m.Faction.Length > 0) Node(card, "fac", 0, 0, w, title, UiNodeKind.Label, m.Faction.ToUpperInvariant());
         y = title + 12 * k;
         // health and Focus bars; the Focus bar's amber end is what the plan spends (red when it spends more than there is)

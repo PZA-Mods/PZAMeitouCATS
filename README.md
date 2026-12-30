@@ -5,7 +5,7 @@ Called shots for [MeitouClient](https://github.com/Meitou-Modding-Ecosystem/Meit
 - **Author:** PZA
 - **Licence:** GNU GPLv3 or later ([LICENSE](LICENSE))
 - **Mod ID:** `pza.cats`
-- **Version:** `0.9.5` (`gameVersion >=0.20.1`, checked up to Meitou `0.57.0`)
+- **Version:** `0.9.6` (`gameVersion >=0.20.1`, checked up to Meitou `0.57.0`)
 - **Steam Workshop (Unlisted Beta):** https://steamcommunity.com/sharedfiles/filedetails/?id=3865832327
 
 ## Features

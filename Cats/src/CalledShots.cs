@@ -335,7 +335,13 @@ public static class CalledShots
             if (o.Short > 0) Counters.Add("budget.overdraw");
         }
         o.LuckBase = Math.Clamp(Budget.Luck(s, cutFactor, 0, part) * LuckScale, 0, 1);
-        o.Q = Budget.Precision(atk, defence, part, weaponSkill, o.Short);
+        float q = Budget.Precision(atk, defence, part, weaponSkill, o.Short);
+        if (ac?.Fighter?.Crossbow is { } cb && cb.Stats.Range > 0)
+        {
+            float dist = System.Numerics.Vector3.Distance(table.Previous[a].Position, table.Previous[d].Position);
+            q = Math.Max(Budget.PrecisionFloor, q * Budget.RangeFactor(dist, cb.Stats.Range));
+        }
+        o.Q = q;
         o.PartChance = Odds.PartChance(o.Q, o.Share);
         if (!preview) o.Takes = Odds.Takes(Rng.Float(Rng.Hash(world.Seed, attackerKey, Purpose, (ulong)(uint)seq)), o.Q);
         return o;
