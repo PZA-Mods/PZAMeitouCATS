@@ -85,17 +85,19 @@ public static class OverlayCore
         if (screenW < 2 * w + between) { left.AddRange(right); right.Clear(); }
         float leftMax = 0;
         bool twoColumns = left.Count > 0 && right.Count > 0;
+        // Align each side into a clean vertical column instead of a jagged staircase.
+        float leftColX = left.Count > 0 ? left.Min(e => e.X) : 0;
+        leftColX = Math.Max(0, Math.Min(leftColX, twoColumns ? screenW - 2 * w - between : screenW - w));
         for (int k = 0; k < left.Count; k++)
         {
-            float x = Math.Max(0, Math.Min(left[k].X, twoColumns ? screenW - 2 * w - between : screenW - w));   // Min / Max: Clamp throws on a hair's crossing
-            left[k] = (left[k].I, left[k].Y, x);
-            leftMax = Math.Max(leftMax, x);
+            left[k] = (left[k].I, left[k].Y, leftColX);
+            leftMax = Math.Max(leftMax, leftColX);
         }
+        float rightLo = twoColumns ? leftMax + w + between : 0;
+        float rightColX = right.Count > 0 ? right.Max(e => e.X) : rightLo;
+        rightColX = Math.Min(Math.Max(rightColX, rightLo), screenW - w);
         for (int k = 0; k < right.Count; k++)
-        {
-            float lo = twoColumns ? leftMax + w + between : 0;
-            right[k] = (right[k].I, right[k].Y, Math.Min(Math.Max(right[k].X, lo), screenW - w));
-        }
+            right[k] = (right[k].I, right[k].Y, rightColX);
         Column(left, boxes, w, h, screenW, screenH);
         Column(right, boxes, w, h, screenW, screenH);
         return boxes;
@@ -103,8 +105,11 @@ public static class OverlayCore
 
     static void Column(List<(int I, float Y, float X)> col, Box?[] boxes, float w, float h, float screenW, float screenH)
     {
+        if (col.Count == 0) return;
         col.Sort((a, b) => a.Y.CompareTo(b.Y));
-        float spacing = h + 2;
+        float pad = MathF.Max(8f, h * 0.35f);
+        float maxPad = col.Count > 1 ? MathF.Max(2f, (screenH - col.Count * h) / (col.Count - 1)) : pad;
+        float spacing = h + MathF.Min(pad, maxPad);
         // the stack's height must fit the screen: start no lower than that allows
         float maxStart = screenH - h - spacing * (col.Count - 1);
         float y = float.NegativeInfinity;

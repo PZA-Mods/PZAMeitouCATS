@@ -1,6 +1,6 @@
 {
   "id": "pza.cats",
-  "version": "0.9.6",
+  "version": "0.9.7",
   "apiVersion": 2,
   "assemblies": ["PZACats.Meitou.dll"],
   "entry": "PZA.Cats.Meitou.CatsMod",

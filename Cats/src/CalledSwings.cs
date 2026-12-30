@@ -45,7 +45,7 @@ public static class CalledSwings
 {
     [ThreadStatic] static bool s_wantHigh, s_filtering;
 
-    static MethodInfo? s_startAttack, s_chooseAttack, s_hasInitiative, s_hasSlot;
+    static MethodInfo? s_startAttack, s_chooseAttack, s_hasInitiative, s_hasSlot, s_mayJoin, s_hasBodyRoom;
     static string? s_harmonyId;
 
     /// <summary>Patches what this Meitou has; each rule stands alone. Returns the lines for the log.</summary>
@@ -57,6 +57,8 @@ public static class CalledSwings
         s_chooseAttack = AccessTools.Method(typeof(TechniqueChooser), "ChooseAttack");
         s_hasInitiative = AccessTools.Method(cs, "HasInitiative");
         s_hasSlot = AccessTools.Method(cs, "HasSlot");
+        s_mayJoin = AccessTools.Method(cs, "MayJoin");
+        s_hasBodyRoom = AccessTools.Method(cs, "HasBodyRoom");
 
         if (s_startAttack is not null && s_chooseAttack is not null && Has(s_startAttack, "i", "s") && Has(s_chooseAttack, "all", "q", "roll", "maxReach"))
         {
@@ -73,7 +75,18 @@ public static class CalledSwings
         {
             harmony.Patch(s_hasInitiative, postfix: new HarmonyMethod(typeof(CalledSwings), nameof(HasInitiativePostfix)));
             harmony.Patch(s_hasSlot, postfix: new HarmonyMethod(typeof(CalledSwings), nameof(HasSlotPostfix)));
-            lines.Add("swing on command (HasInitiative + HasSlot)");
+            var extras = new List<string> { "HasInitiative", "HasSlot" };
+            if (s_mayJoin is not null && Has(s_mayJoin, "i", "t"))
+            {
+                harmony.Patch(s_mayJoin, postfix: new HarmonyMethod(typeof(CalledSwings), nameof(MayJoinPostfix)));
+                extras.Add("MayJoin");
+            }
+            if (s_hasBodyRoom is not null && Has(s_hasBodyRoom, "i", "s"))
+            {
+                harmony.Patch(s_hasBodyRoom, postfix: new HarmonyMethod(typeof(CalledSwings), nameof(HasBodyRoomPostfix)));
+                extras.Add("HasBodyRoom");
+            }
+            lines.Add($"swing on command ({string.Join(" + ", extras)})");
         }
         else lines.Add("swing on command unavailable: this Meitou lacks HasInitiative(i, s, t) / HasSlot(i, t)");
         return lines;
@@ -159,6 +172,26 @@ public static class CalledSwings
         try
         {
             if (Allowed(__instance, world, i, t) is true) { __result = true; Counters.Add("swing.slot"); }
+        }
+        catch (Exception) { Counters.Add("error.swing_command"); }
+    }
+
+    static void MayJoinPostfix(CombatSystem __instance, World world, int i, int t, ref bool __result)
+    {
+        if (__result) return;
+        try
+        {
+            if (Allowed(__instance, world, i, t) is true) { __result = true; Counters.Add("swing.engage"); }
+        }
+        catch (Exception) { Counters.Add("error.swing_command"); }
+    }
+
+    static void HasBodyRoomPostfix(CombatSystem __instance, World world, int i, ref CombatSlot s, ref bool __result)
+    {
+        if (__result) return;
+        try
+        {
+            if (Allowed(__instance, world, i, s.TargetSlot) is true) { __result = true; Counters.Add("swing.room"); }
         }
         catch (Exception) { Counters.Add("error.swing_command"); }
     }

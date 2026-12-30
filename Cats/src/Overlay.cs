@@ -793,8 +793,8 @@ public sealed class OverlayUi : IUiExtension
     public string Id => "pza-cats-overlay";
 
     /// <summary>Plaque size and leader length at 1080p (scaled with the screen).</summary>
-    public const float PlaqueW = 128, PlaqueH = 28, Lead = 30;
-    const float CardW = 330;
+    public const float PlaqueW = 136, PlaqueH = 30, Lead = 52;
+    const float CardW = 340;
 
     public const string HelpText =
         "Shift+N (a fighter of yours selected): pick on the\n" +
@@ -949,7 +949,7 @@ public sealed class OverlayUi : IUiExtension
         Node(root, line, x0, l.Anchor.Y - t / 2, x1 - x0, t);
         if (MathF.Abs(midY - l.Anchor.Y) > 1)
             Node(root, line, edgeX - (left ? t : 0), Math.Min(midY, l.Anchor.Y), t, MathF.Abs(midY - l.Anchor.Y) + t);
-        float d = (l.Selected ? 10 : 7) * k;
+        float d = (l.Selected ? 7 : 4) * k;
         Node(root, l.Selected ? "dotSel" : "dot", l.Anchor.X - d / 2, l.Anchor.Y - d / 2, d, d);
         // the plaque: a 1 px edge, the button inside, hit-chance bar, corner reticle on selected, name, number, queue badge
         Node(root, l.Selected || l.Queued > 0 ? "edgeSel" : "edge", b.X - 1, b.Y - 1, b.W + 2, b.H + 2);
@@ -980,18 +980,21 @@ public sealed class OverlayUi : IUiExtension
     {
         float w = CardW * k, x = 12 * k, top = MathF.Round(screenH * 0.115f);
         int filled = m.Calls.Length, slots = filled >= 4 ? 8 : 4, rows = slots / 4;
-        float title = 30 * k, row = 22 * k, slotH = 26 * k, btn = 28 * k, line = 20 * k;
-        float h = title + 12 * k + row * 2 + line + 8 * k + rows * (slotH + 4 * k) + 4 * k + line + (m.Help ? HelpLines * line : 0) + 6 * k + btn + 12 * k;
+        float title = 28 * k, nameRow = 24 * k, row = 22 * k, slotH = 26 * k, btn = 28 * k, line = 20 * k;
+        float h = title + nameRow + 8 * k + row * 2 + line + 8 * k + rows * (slotH + 4 * k) + 4 * k + line + (m.Help ? HelpLines * line : 0) + 6 * k + btn + 12 * k;
         Node(root, "edge", x - 1, top - 1, w + 2, h + 2, pick: true);
         var card = Node(root, "panel", x, top, w, h, pick: true);
         float y = 0;
-        // the title strip: name (and "down"), faction
+        // top title strip: "::: CATS.EXE" on NarkOS themes (matching DUNEBOARD.EXE / FOUNDRY.EXE), faction on the right — zero overlap
         Node(card, "title", 0, 0, w, title);
         Node(card, "edge", 0, title, w, 1);
-        string hdr = (IsNarkOsTheme() ? "CATS.EXE // " : "") + m.Name + (m.Down ? "  (down)" : "");
-        Node(card, "ttl", 0, 0, w, title, UiNodeKind.Label, hdr.ToUpperInvariant());
+        Node(card, "ttl", 0, 0, w, title, UiNodeKind.Label, IsNarkOsTheme() ? "::: CATS.EXE" : "PZA'S CATS");
         if (m.Faction.Length > 0) Node(card, "fac", 0, 0, w, title, UiNodeKind.Label, m.Faction.ToUpperInvariant());
-        y = title + 12 * k;
+        // target name on its own clean full-width line right below the header
+        y = title + 4 * k;
+        string targetName = (m.Name + (m.Down ? "  (down)" : "")).ToUpperInvariant();
+        Node(card, "ttl", 0, y, w, nameRow, UiNodeKind.Label, targetName);
+        y += nameRow + 4 * k;
         // health and Focus bars; the Focus bar's amber end is what the plan spends (red when it spends more than there is)
         float bx = 64 * k, bw = w - bx - 52 * k, bh = 10 * k;
         Node(card, "lbl", 0, y, bx, row, UiNodeKind.Label, "Health");
