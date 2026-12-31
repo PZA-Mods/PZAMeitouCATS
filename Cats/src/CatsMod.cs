@@ -29,15 +29,16 @@ public sealed class CatsMod : IMod
         // Lucky strike is read on the tick thread (CalledShots.LuckyStrike), so on a server it must be the server's choice for everyone, or two
         // players with different choices get different worlds. Meitou 0.53+ has server-wide settings; by name, older games have none.
         object? group = context.AddSettings(PickTime.Settings);
+        ManualCombatLink.Init(context.Harmony);
         try
         {
             if (group?.GetType().GetMethod("MakeServerWide", [typeof(string[])]) is { } make)
             {
-                make.Invoke(group, [new[] { nameof(CatsSettings.LuckyStrike) }]);
-                Log.Line("lucky strike is the server's setting in multiplayer");
+                make.Invoke(group, [new[] { nameof(CatsSettings.LuckyStrike), nameof(CatsSettings.FocusRefill), nameof(CatsSettings.ManualCombatMode) }]);
+                Log.Line("lucky strike, focus refill, and manual combat mode are the server's settings in multiplayer");
             }
         }
-        catch (Exception e) { Log.Line("lucky strike could not be made the server's setting: " + (e.InnerException ?? e).GetType().Name); }
+        catch (Exception e) { Log.Line("server-wide settings could not be registered: " + (e.InnerException ?? e).GetType().Name); }
         if (Picking.Patch(context.Harmony))
         {
             context.AddDebugCommand("PZA's CATS: picking on / off", _ => Picking.Toggle());

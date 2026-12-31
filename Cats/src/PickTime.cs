@@ -59,6 +59,16 @@ public sealed class CatsSettings
     [Setting("Overlay theme", Hint = "Visual style of the CATS targeting plaques and card: NarkOS Blue (default, old-world blue console), NarkOS Amber, NarkOS Green, or classic Kenshi.",
         Options = ["NarkOS Blue", "NarkOS Amber", "NarkOS Green", "Kenshi"])]
     public string Theme { get; set; } = "NarkOS Blue";
+
+    /// <summary>In-combat Focus refill speed: Slow (0.35x), Standard (0.60x, default), or Fast (1.00x).</summary>
+    [Setting("Focus refill", Hint = "How fast Focus refills while fighting: Slow (0.35x), Standard (0.60x, default), or Fast (1.00x).",
+        Options = ["Slow", "Standard", "Fast"])]
+    public string FocusRefill { get; set; } = "Standard";
+
+    /// <summary>How CATS interacts with Manual Combat: Take over (default: CATS executes queued strikes then hands control back) or Assist swings (you swing manually and CATS applies your called body parts).</summary>
+    [Setting("Manual Combat", Hint = "When Manual Combat is active: Take over (default) lets CATS temporarily take control to execute your queued strikes and then hands control right back; Assist swings keeps manual control and applies your called body parts to your own swings.",
+        Options = ["Take over", "Assist swings"])]
+    public string ManualCombatMode { get; set; } = "Take over";
 }
 
 public static class PickTimeCore

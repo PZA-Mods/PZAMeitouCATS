@@ -8,6 +8,7 @@
 // 0.9.1: PZA's Soulsborne Combat (PZA.SoulsCombat.Meitou.SoulsCombatSystem) has the same two members and fights its character by hand in the
 // same way. It was not looked for, so both mods sent orders for the same fighter. CATS now stands down for either.
 using System.Reflection;
+using HarmonyLib;
 using Meitou.Simulation;
 
 namespace PZA.Cats.Meitou;
@@ -18,44 +19,95 @@ public static class ManualCombatLink
     /// <summary>Every mod that fights a character by hand through For(World) and Controls(World, int).</summary>
     public static readonly string[] TypeNames = [TypeName, "PZA.SoulsCombat.Meitou.SoulsCombatSystem"];
 
+    static readonly object s_bindLock = new();
     static readonly List<(string Name, MethodInfo For, MethodInfo Controls)> s_found = [];
     static readonly HashSet<string> s_done = [];
+    static readonly HashSet<MethodInfo> s_patched = [];
+    static Harmony? s_harmony;
     static long s_nextLook;
     static bool s_said;
 
+    /// <summary>Stores the mod's Harmony instance so Controls(World, int) can be postfixed for Take over mode.</summary>
+    public static void Init(Harmony harmony) => s_harmony = harmony;
+
     /// <summary>For the offline check: forget what was found.</summary>
-    public static void Reset() { s_found.Clear(); s_done.Clear(); s_nextLook = 0; s_said = false; }
+    public static void Reset() { lock (s_bindLock) { s_found.Clear(); s_done.Clear(); s_nextLook = 0; s_said = false; } }
 
     /// <summary>For the offline check: a stand-in type with the same two members.</summary>
     public static Type? Override;
 
     static bool Bind()
     {
-        // The other mod may load after CATS: look again every 10 seconds for the ones not found yet (tick thread only).
+        // The other mod may load after CATS: look again every 10 seconds for the ones not found yet.
         long now = Environment.TickCount64;
         if (s_done.Count < TypeNames.Length && now >= s_nextLook)
         {
-            s_nextLook = now + 10_000;
-            foreach (string name in TypeNames)
+            lock (s_bindLock)
             {
-                if (s_done.Contains(name)) continue;
-                var t = name == TypeName && Override is not null ? Override
-                    : AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetType(name, false)).FirstOrDefault(x => x is not null);
-                if (t is null) continue;
-                s_done.Add(name);
-                var f = t.GetMethod("For", BindingFlags.Public | BindingFlags.Static, [typeof(World)]);
-                var c = t.GetMethod("Controls", BindingFlags.Public | BindingFlags.Instance, [typeof(World), typeof(int)]);
-                if (f is null || c is null)
+                if (s_done.Count < TypeNames.Length && now >= s_nextLook)
                 {
-                    Log.Line($"{name} found, but without For(World) / Controls(World, int): CATS does not stand down for it");
-                    continue;
+                    s_nextLook = now + 10_000;
+                    foreach (string name in TypeNames)
+                    {
+                        if (s_done.Contains(name)) continue;
+                        var t = name == TypeName && Override is not null ? Override
+                            : AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetType(name, false)).FirstOrDefault(x => x is not null);
+                        if (t is null) continue;
+                        s_done.Add(name);
+                        var f = t.GetMethod("For", BindingFlags.Public | BindingFlags.Static, [typeof(World)]);
+                        var c = t.GetMethod("Controls", BindingFlags.Public | BindingFlags.Instance, [typeof(World), typeof(int)]);
+                        if (f is null || c is null)
+                        {
+                            Log.Line($"{name} found, but without For(World) / Controls(World, int): CATS does not stand down for it");
+                            continue;
+                        }
+                        s_found.Add((name, f, c));
+                        bool takeoverPatched = false;
+                        if (s_harmony is not null && Override is null && s_patched.Add(c))
+                        {
+                            try
+                            {
+                                s_harmony.Patch(c, postfix: new HarmonyMethod(typeof(ManualCombatLink), nameof(ControlsPostfix)));
+                                takeoverPatched = true;
+                            }
+                            catch (Exception ex)
+                            {
+                                Log.Line($"{name}.Controls takeover patch failed ({ex.GetType().Name}): Assist swings only");
+                            }
+                        }
+                        Log.Line($"{name} found: mode {PickTime.Settings.ManualCombatMode}" +
+                                 (takeoverPatched ? " (Take over ready: yields control while a CATS queue runs)" : " (your own swings take the calls)"));
+                    }
                 }
-                s_found.Add((name, f, c));
-                Log.Line($"{name} found: for the fighter it fights by hand, CATS sends no attack orders; your own swings at the called target take the calls");
             }
         }
         return s_found.Count > 0;
     }
+
+    static bool HasActiveQueue(World? world, int slot)
+    {
+        if (slot < 0 || world?.Characters is not { } table) return false;
+        if (slot >= table.Previous.Length) return false;
+        var q = CalledShots.QueueOf(Rng.Key(table.IdOf(slot)));
+        return q is not null && q.Locked && !q.Finished;
+    }
+
+#pragma warning disable IDE1006
+    /// <summary>In Take over mode, temporarily yields Manual Combat control while a locked CATS queue is running for this fighter, then hands control back automatically.</summary>
+    static void ControlsPostfix(World __0, int __1, ref bool __result)
+    {
+        if (!__result || PickTime.Settings.ManualCombatMode != "Take over") return;
+        try
+        {
+            if (HasActiveQueue(__0, __1))
+            {
+                __result = false;
+                Counters.Add("manual.takeover");
+            }
+        }
+        catch (Exception) { Counters.Add("error.manualcombat"); }
+    }
+#pragma warning restore IDE1006
 
     /// <summary>A manual-combat mod fights <paramref name="slot"/> by hand now (its manual mode on, this is its character). Tick thread.</summary>
     public static bool HandFought(World world, int slot)

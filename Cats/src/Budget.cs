@@ -26,6 +26,14 @@ public static class Budget
 
     public static float Refill(float s) => 6 + 10 * Skill(s) / 100;
 
+    /// <summary>Multiplier for the Focus refill speed setting: Slow (0.35x), Standard (0.60x), Fast (1.00x).</summary>
+    public static float RefillMultiplier(string? setting) => setting?.Trim() switch
+    {
+        "Slow" => 0.35f,
+        "Fast" => 1.00f,
+        _ => 0.60f,
+    };
+
     public const float OutOfFightSeconds = 20, GuardKeep = 0.90f, OverdrawPerTen = 0.15f, OverdrawMax = 0.30f, PrecisionFloor = 0.02f;
 
     public static bool IsHead(string part) => part == "Head";

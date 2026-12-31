@@ -81,7 +81,8 @@ public static class CalledShots
     /// <summary>Game time passed (each tick, CatsSystem): pools refill while their attacker fights, Guard fades.</summary>
     public static void PassTime(float seconds, Func<CharacterId, bool> fighting)
     {
-        foreach (var (id, pool, s) in Pools.Values) pool.Pass(seconds, fighting(id), Budget.Refill(s));
+        float mult = Budget.RefillMultiplier(PickTime.Settings.FocusRefill);
+        foreach (var (id, pool, s) in Pools.Values) pool.Pass(seconds, fighting(id), Budget.Refill(s) * mult);
         Guard.Pass(seconds);
     }
 
